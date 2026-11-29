@@ -38,6 +38,16 @@
   a morning would send to the deep desks if only those with something new were read, whether the day's sit-outs were
   among them, and the tokens the rest used. 6 tests (`tests/test_intel.py`).
 
+## 1.19.2
+
+### The live opening-volume filter measured the wrong thing: fixed
+
+- `market.or_volume` counted 09:15-09:30. Yahoo's archived 09:15 bar has no volume (98% of stock-days) but its live
+  09:15 bar does, so the live filter compared 15 minutes today against a 20-day median of 10 minutes: on every live
+  day the live ratio ran 1.56-1.80x the archive's own measure (median 1.67x over 138 signals), so "1.5x or more" let
+  in about 0.9x and 37 of 138 live signals fell on the other side of the line. It now counts 09:20-09:30 for today
+  and the history alike. Days before this one were filtered on the old measure.
+
 ## 1.19.1
 
 ### The morning email says whether last night's backup worked
