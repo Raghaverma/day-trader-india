@@ -24,6 +24,7 @@ import datetime
 import os
 import subprocess
 import sys
+import urllib.request
 from email.message import EmailMessage
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -682,8 +683,53 @@ def send(settings, pm, subj, text, smtp=None, lookup=None):
     return mail.deliver(m, msg, smtp, lookup)
 
 
+def _ping(url, body, timeout=10):
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers={"User-Agent": "nse-autopilot-heartbeat", "Content-Type": "text/plain"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.status
+
+
+def heartbeat(home, settings, cfg, now, jobs=None, running=None, ping=None):
+    """Tell an outside monitor this Mac is alive, so you hear when it goes quiet: a power cut, a restart stuck at the
+    FileVault screen, a crash. With `"heartbeat": {"url": "https://hc-ping.com/<uuid>"}` in autopilot.json (a
+    healthchecks.io check, or any URL that takes a POST) it pings every `every_min` (5) minutes; when the morning
+    mail would flag a problem with "!!" (the tick job not loaded, the keep-awake job not running, no tick for 5
+    minutes in the working day) it pings <url>/fail with the reason, at once. The monitor emails you when the pings
+    stop or fail. Off without a URL; never raises. Returns "ok", "fail", None (nothing sent) or "error: ...". """
+    hb = settings.get("heartbeat") or {}
+    url = str(hb.get("url") or "").strip()
+    if not url.startswith("https://"):
+        return None
+    try:
+        every = max(1, int(hb.get("every_min") or 5))
+        path = os.path.join(home, "state", "heartbeat.json")
+        last = ac.read_json(path) or {}
+        ist = nc.to_ist(now)
+        st = ac.load_day(home, ist.date().isoformat())
+        s = {"jobs": jobs or {"tick": launchd_job("com.nse-autopilot"), "awake": launchd_job("com.keep-awake")},
+             "now_m": ist.hour * 60 + ist.minute, "status": nc.market_status(now, cfg), "guard": ac.guard(cfg),
+             "phases": st["phases"], "ticks": st["ticks"],
+             "tick_running": running if running is not None else tick_running()}
+        bad = [h[3:].strip() for h in health(s, settings) if h.startswith("!!")]
+        state = "fail" if bad else "ok"
+        try:
+            age = (now - datetime.datetime.strptime(last.get("at") or "", "%Y-%m-%dT%H:%M:%SZ")).total_seconds() / 60
+        except ValueError:
+            age = None
+        if last.get("state") == state and age is not None and 0 <= age < every:
+            return None
+        code = (ping or _ping)(url.rstrip("/") + ("/fail" if bad else ""), ("; ".join(bad) or "ok").encode("utf-8"))
+        ac.write_json(path, {"at": nc.utc_iso(now), "state": state, "http": code, "why": bad})
+        return state
+    except Exception as e:                      # a monitor that cannot be reached never stops the progress mail
+        return "error: %s" % ac.tail(str(e), 200)
+
+
 def run(home, settings, cfg, now, show=False, force=False, sender=None, fetch=None, jobs=None, running=None):
     """0 always for launchd (a failure is logged and retried); prints only when something happened."""
+    if not (show or force):
+        heartbeat(home, settings, cfg, now, jobs=jobs, running=running)
     pm = cfg_of(settings)
     if not pm.get("enabled") and not (show or force):
         return 0

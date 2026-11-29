@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.19.4
+
+### A heartbeat, so you hear when the Mac goes quiet
+
+- **`progress.heartbeat`**: with `"heartbeat": {"url": "https://hc-ping.com/<uuid>"}` in autopilot.json (a free
+  healthchecks.io check, or any URL that takes a POST), the progress job (every minute) pings it every `every_min`
+  (5) minutes, day and night. When the morning mail would flag a problem with "!!" (the tick job not loaded, the
+  keep-awake job not running, no tick for 5 minutes in the working day) it pings `<url>/fail` with the reason at
+  once. The monitor emails you when the pings stop (a power cut, a restart stuck at the FileVault screen, a crash) or
+  fail. Off without a URL; a monitor that cannot be reached never stops the progress mail. Last ping in
+  `state/heartbeat.json`. 5 tests (`tests/test_heartbeat.py`).
+
 ## 1.19.3
 
 ### The morning triage, off at first
