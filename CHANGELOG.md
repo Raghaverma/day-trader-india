@@ -31,6 +31,12 @@
 - **The dataset** has `label_bars_source` on every signal (yahoo or kite), and `meta.json` the count by source and
   the last archive check.
 - 21 tests (`tests/test_backfill.py`), one through the real Kite path against the fake Kite of `test_kite.py`.
+- **`autopilot/intel.py`** (research, never part of a tick): `collect` keeps NSE's corporate announcements as they
+  came (with URL and time); `study` measures the move and volume after each announcement made in the session, from
+  NSE's dissemination time plus a polling delay, against the same stock's ordinary move at that time of day, and
+  tests two rules on the replayed ORB signals (exit on material news; skip after it); `triage` says which companies
+  a morning would send to the deep desks if only those with something new were read, whether the day's sit-outs were
+  among them, and the tokens the rest used. 6 tests (`tests/test_intel.py`).
 
 ## 1.19.1
 
