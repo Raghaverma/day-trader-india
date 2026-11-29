@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.19.3
+
+### The morning triage, off at first
+
+- **`autopilot/triage.py`**: which companies the deep pre-market's company desks need to read, from each stock's
+  pre-market file alone (fixed rules, no model): an important, tagged or material NSE filing since the previous
+  session's close, a board meeting or corporate action today, a move of 3% or more or 2.5x volume last session, a
+  bulk or block deal, the F&O ban, a stock file that could not be built, or a sit-out in the last 3 sessions; plus 10
+  of the rest drawn at random with the date as the seed. The company desks are about three quarters of the
+  autopilot's Claude use (about 41k tokens each, 2.1M a morning).
+- **`"deep": {"triage": {"mode": "off"}}`** (the default) changes nothing: every company is read; the triage is a new
+  phase-1 step that writes `<day>/deep/triage.json` and a line in the morning note saying what it would have read.
+  **`"mode": "on"`** reads only those (and only their sectors' desks); the CIO's payload marks the others "not read
+  today: nothing new" and carries the triage's reasons. A triage that fails, or is missing, or is from another day
+  means every company is read. On the 27 Nov stock files: 27 of 50 (17 with something new, 10 at random).
+- 10 tests (`tests/test_triage.py`).
+
 ## 1.19.2
 
 ### The live opening-volume filter measured the wrong thing: fixed

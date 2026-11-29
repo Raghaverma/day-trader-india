@@ -62,6 +62,7 @@ sys.path.insert(0, HERE)
 import autopilot_common as ac  # noqa: E402
 import claude_run  # noqa: E402
 import market  # noqa: E402
+import triage  # noqa: E402
 
 nc = ac.nc
 REPO = os.path.dirname(HERE)
@@ -71,7 +72,8 @@ VETO_CATEGORIES = ("RESULTS", "CORPORATE_ACTION", "NEGATIVE_NEWS", "REGULATORY_O
 DEFAULTS = {"enabled": False, "apply": False, "start": "03:30", "refresh_at": "07:45", "done_by": "08:35",
             "max_tokens": 6000000, "parallel": 3, "desk_model": "sonnet", "cio_model": "opus",
             "max_vetoes": 8, "mail": True, "pdf": True, "rank": True, "challenge": True,
-            "call_timeout_s": 900, "dossier_budget_s": 1500, "breadth_workers": 2}
+            "call_timeout_s": 900, "dossier_budget_s": 1500, "breadth_workers": 2,
+            "triage": {"mode": "off"}}     # triage.py: "on" reads only the companies with something new
 
 # ------------------------------------------------------------------ what the desks look at
 
@@ -732,6 +734,33 @@ class Day(object):
         cs = self.universe()["nifty50"]
         return cs[:self.limit] if self.limit else cs
 
+    def run_triage(self):
+        """Which companies have something new since the last session (triage.py, fixed rules, no model), written
+        to triage.json. With the triage "off" (the default) it is only a record: every company is still read."""
+        cfg = triage.settings(self.deep)
+        dossiers = {c["symbol"]: ac.read_json(self.p("stocks", c["symbol"].replace("&", "_") + ".json"))
+                    for c in self.companies()}
+        sat = triage.recent_sit_outs(os.path.dirname(ac.day_dir(self.home, self.day)), self.day,
+                                     cfg["carry_sessions"], ac.read_json)
+        doc = triage.pick(dossiers, self.day, self.prev.isoformat(), cfg, sat)
+        ac.write_json(self.p("triage.json"), doc)
+        return "%s: %d of %d to read (%d with something new, %d drawn at random)%s" % (
+            doc["mode"], len(doc["read"]), len(dossiers), len(doc["why"]), len(doc["sample"]),
+            "" if doc["applied"] else "; recorded only, every company is read")
+
+    def triaged(self):
+        """The triage's record when it is on and ran, else None (then every company is read)."""
+        if triage.settings(self.deep)["mode"] != "on":
+            return None
+        t = ac.read_json(self.p("triage.json"))
+        return t if isinstance(t, dict) and isinstance(t.get("read"), list) and t.get("day") == self.day else None
+
+    def researched(self):
+        """The companies the desks read today: all of them, or with the triage on, the ones it picked."""
+        cs = self.companies()
+        t = self.triaged()
+        return [c for c in cs if c["symbol"] in set(t["read"])] if t else cs
+
     # ---------------------------------------------------------- phase 1
 
     def phase1(self, stop_at):
@@ -779,11 +808,12 @@ class Day(object):
         self.step("phase1", "macro_news", mn)
         self.step("phase1", "dossiers", lambda: self.dossiers([c["symbol"] for c in self.companies()]))
         self.step("phase1", "company_data", self.company_data)
+        self.step("phase1", "triage", self.run_triage)
 
         # the desks
         macro = self.desk.call("macro", "macro", self.macro_payload, self.deep["desk_model"], stop_at)
         self.log("macro desk: %s" % ("ok" if macro.get("ok") else macro.get("error")))
-        cs = self.companies()
+        cs = self.researched()
         hist = orb_history(self.home)
         with concurrent.futures.ThreadPoolExecutor(max_workers=int(self.deep["parallel"])) as ex:
             futs = {ex.submit(self.desk.call, "company-" + c["symbol"].replace("&", "_"), "company",
@@ -994,12 +1024,16 @@ class Day(object):
         if self.limit:
             cs = cs[:self.limit]
         companies = []
+        t = self.triaged()
+        read = set(t["read"]) if t else None
         for c in cs:
             d = ac.read_json(self.p("desks", "company-%s.json" % c["symbol"].replace("&", "_"))) or {}
             ch = ac.read_json(self.p("desks", "challenge-%s.json" % c["symbol"].replace("&", "_"))) or {}
+            status = "ok" if d.get("ok") else (d.get("error") or "not run")
+            if read is not None and c["symbol"] not in read and not d:
+                status = "not read today: the triage found nothing new since the last session"
             companies.append({"symbol": c["symbol"], "industry": c["industry"], "desk": d.get("json"),
-                              "desk_status": "ok" if d.get("ok") else (d.get("error") or "not run"),
-                              "challenge": ch.get("json")})
+                              "desk_status": status, "challenge": ch.get("json")})
         sectors = []
         for f in sorted(os.listdir(self.p("desks"))):
             if f.startswith("sector-"):
@@ -1019,6 +1053,7 @@ class Day(object):
                                      if k not in ("near_52w_high", "near_52w_low")},
                 "flows": ac.read_json(self.p("data", "flows.json")),
                 "sector_desks": sectors, "company_desks": companies,
+                **({"triage": {"read": t["read"], "why": t["why"], "sampled_at_random": t["sample"]}} if t else {}),
                 "nse_flags": {s: [f for f in (v.get("flags") or []) if not f.startswith("Could not read")]
                               for s, v in sorted(idx.items())}}
 
@@ -1120,12 +1155,25 @@ class Day(object):
                 ["| %s | %s | %s |" % (v["symbol"], v["category"], v["reason"].replace("|", "/")) for v in doc["vetoes"]]
         else:
             L.append("None.")
+        tri = ac.read_json(self.p("triage.json"))
+        if isinstance(tri, dict) and isinstance(tri.get("read"), list):
+            n = len(tri["read"]) + len(tri.get("quiet") or [])
+            if tri.get("applied"):
+                L += ["", "**Triage (on):** the company desks read %d of %d stocks: %d with something new since the last "
+                      "session, %d drawn at random; the other %d had nothing new." % (
+                          len(tri["read"]), n, len(tri.get("why") or {}), len(tri.get("sample") or []),
+                          len(tri.get("quiet") or []))]
+            else:
+                L += ["", "**Triage (off, recorded only):** it would have read %d of %d stocks (%d with something new, "
+                      "%d at random); every desk ran as usual." % (len(tri["read"]), n, len(tri.get("why") or {}),
+                                                                   len(tri.get("sample") or []))]
         L += ["", "## Every Nifty 50 desk", "",
               "| Stock | Stance | ORB conviction (1-5) | Sit out | Gap bias | One line |", "|---|---|---|---|---|---|"]
         for c in self.universe()["nifty50"]:
             j = self.company_json(c["symbol"])
             if not j:
-                L.append("| %s | not run | | | | |" % c["symbol"])
+                skipped = isinstance(tri, dict) and tri.get("applied") and c["symbol"] in (tri.get("quiet") or [])
+                L.append("| %s | %s | | | | |" % (c["symbol"], "nothing new (triage)" if skipped else "not run"))
                 continue
             L.append("| %s | %s | %s | %s | %s | %s |" % (
                 c["symbol"], j.get("stance") or "", j.get("orb_conviction") or "", "yes" if j.get("sit_out") else "",
