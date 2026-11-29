@@ -167,9 +167,11 @@ def write_day(home, sym, interval, day, bars, fetched_at):
 
 
 def or_volume(rows):
-    """Volume of the opening range's 5-minute bars (09:15-09:30) from archive rows. Yahoo's 09:15 bar carries no
-    volume, so in practice this is 09:20-09:30, the same every day: a ratio of two of them is fair."""
-    return sum((r[5] or 0) for r in rows if "09:15" <= nc.ist_from_epoch(r[0]).strftime("%H:%M") < "09:30"
+    """Volume of the opening range's 5-minute bars from 09:20 to 09:30, from archive rows. 09:15 is left out on
+    purpose: Yahoo's archived 09:15 bar has no volume on almost every day, but its live 09:15 bar does, so counting
+    it compared 15 minutes today with 10 minutes of history (the live ratio ran ~1.67x the archive's). Only
+    09:20-09:30 measures the same thing today and in the history, and a ratio of two of them is fair."""
+    return sum((r[5] or 0) for r in rows if "09:20" <= nc.ist_from_epoch(r[0]).strftime("%H:%M") < "09:30"
                and None not in r[1:5])
 
 
