@@ -161,6 +161,14 @@ rank for every stock. With `"deep": {"enabled": true, "apply": true}` in autopil
 veto (source "deep") and the report replays each one. `python3 autopilot/run_day.py deep --show` prints the day's
 run: steps, calls, tokens, sit-outs.
 
+The morning triage (1.19.3) decides which companies the desks read: those with something new since the last
+session (an important or material NSE filing since the close, a board meeting or corporate action today, a 3% move or
+2.5x volume, a bulk or block deal, the F&O ban, a sit-out in the last 3 sessions) plus 10 others drawn at random
+with the date as the seed, so the desks keep being measured on quiet stocks. Fixed rules, no model. It is off by
+default: `"deep": {"triage": {"mode": "off"}}` still reads every company and only records what the triage would have
+read (`<day>/deep/triage.json`, and a line in the morning note). `"mode": "on"` reads only those; the CIO sees the
+others marked "nothing new". Also `move_pct`, `volume_x`, `carry_sessions` and `sample`.
+
 ### The dataset and the reasons in the progress email (1.19.0)
 
 `autopilot/dataset.py` keeps everything the autopilot has seen as CSV tables in `<trader folder>/dataset/`, rebuilt
