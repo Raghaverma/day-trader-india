@@ -182,6 +182,20 @@ once it has closed or been cancelled, the journal's reason for the result; an op
 If a backup job writes `<trader folder>/state/backup.json` (`{"at", "ok", "failed", "bytes", "where", "log"}`), the
 08:42 email says when last night's copy went, or warns when it failed or is more than 36 hours old (1.19.1).
 
+### Backfilling and checking the bar archive (1.20.0)
+
+Every replay, the dataset and the opening-volume filter read the bar archive. Yahoo keeps only 30 days of 1-minute
+and 60 days of 5-minute bars; with a Kite login, `autopilot/backfill.py` fetches the rest:
+
+    python3 autopilot/backfill.py plan                # what is missing over the last 115 sessions; fetches nothing
+    python3 autopilot/backfill.py bars                # fetch it from Kite (after `kite.py login`, outside 08:30-15:45)
+    python3 autopilot/backfill.py daily               # NSE's own end-of-day files, the reference for the check
+    python3 autopilot/backfill.py verify              # check every file; writes archive/verify.json
+
+Each file in the archive says where its bars came from (`"source": "yahoo"` or `"kite"`); Kite replaces Yahoo, never
+the other way round, and the Yahoo copy it replaces is kept in `archive/superseded/`. A Kite backfill never falls
+back to Yahoo quietly: with no login, or a Kite error, nothing is written and the run says so (`archive/runs/`).
+
 ### Kite Connect as the data source (1.18.0)
 
 With a Kite Connect app (Zerodha's paid API plan, with market data), every NSE chart and quote the skills and the

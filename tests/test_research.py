@@ -130,8 +130,11 @@ class OpeningVolumeTag(unittest.TestCase):
                                                         (epoch(day, "09:25"), 1, 1, 1, 1, 1000),
                                                         (epoch(day, "09:30"), 1, 1, 1, 1, 99999)], "test")
         doc = chart_doc("RELIANCE", [(datetime.datetime(2026, 11, 13, 9, m), 1, 1, 1, 1) for m in (15, 20, 25, 30)])
+        # today's 09:15 bar has volume (Yahoo's live bar, or Kite's) while the archived days' 09:15 bars have none:
+        # it is left out of both, so today counts 09:20-09:30 only: 2 x 1,500 vs a 2,000 median
+        doc["chart"]["result"][0]["indicators"]["quote"][0]["volume"] = [50000, 1500, 1500, 99999]
         fetch = lambda sym, interval, rng=None, period=None: doc
-        self.assertEqual(market.opening_rvol(d, fetch, "RELIANCE", DAY), 1.5)       # 3 x 1,000 vs a 2,000 median
+        self.assertEqual(market.opening_rvol(d, fetch, "RELIANCE", DAY), 1.5)
         self.assertEqual(market.rvol_band(1.5), "1.5x or more")
         self.assertEqual(market.rvol_band(0.5), "under 0.8x")
         self.assertIsNone(market.opening_rvol(d, fetch, "RELIANCE", "2026-11-07"))   # 2 days before: too few

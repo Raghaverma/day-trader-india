@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.20.0
+
+### The archive's sources, a backfill from Kite, and an archive check
+
+- **The opening-volume filter measured the wrong thing live, now fixed.** `market.or_volume` counted 09:15-09:30, but
+  Yahoo's archived 09:15 bar has no volume (on 98% of stock-days) while its live 09:15 bar does. So the live filter
+  compared 15 minutes of today against a 20-day median of 10 minutes: the live ratio ran 1.56-1.80x the archive's
+  own measure on every live day (median 1.67x over 138 signals), so "1.5x or more" let in about 0.9x, and 37 of 138
+  live signals fell on the other side of the line. It now counts 09:20-09:30 for today and the history alike, which
+  is also the only window Kite (whose 09:15 bar has volume) and Yahoo measure the same way.
+- **Every archive file says its source, and none is lost.** `market.write_day` takes the source from the chart doc
+  (`meta.dataSource`, "kite" when nse_common.kite_answer served it). A better source replaces a worse one (Kite over
+  Yahoo) and the replaced copy moves to `archive/superseded/`; a worse source never replaces a better one; within one
+  source the fuller copy wins, as before. Bars are sorted and de-duplicated on the way in. `archive()` reports the
+  sources it got and how many files were replaced.
+- **`autopilot/backfill.py`**: `plan` (what is missing, nothing fetched), `bars` (default: 115 sessions of 1- and
+  5-minute bars from Kite; `--source yahoo` for what Yahoo still has), `daily` (NSE's own end-of-day files,
+  sec_bhavdata_full and ind_close_all, kept as published with URL, time and SHA-256 in `index.json`) and `verify`.
+  `bars --source kite` writes only what Kite itself answered (no login or a Kite error writes nothing for that
+  symbol); a day that fails the hard checks is not written; only missing, Yahoo-only and short days are fetched;
+  it holds the tick lock and refuses 08:30-15:45 IST on a trading day; each run is recorded in `archive/runs/`.
+- **`backfill.py verify`** checks every file (`archive/verify.json`): bars off the day, off the session or the bar
+  grid, duplicated or unsorted, impossible prices or volume; files whose symbol, date or interval disagree with
+  their place; what is missing (Yahoo's tail from 15:15 apart from real gaps); 1-minute bars summed to 5 minutes
+  against the 5-minute file; the bars against NSE's own day (high, low, open, volume); days with more than one
+  source. On the archive at 27 Nov 2026: 4,732 files, no hard problem, 93,750 five-minute buckets rebuilt from the
+  1-minute bars all equal, every 1-minute file complete to 15:14, and one hole: every stock's 11:45 and 11:50
+  five-minute bars on 15 Oct 2026 (a 5-minute-only day).
+- **The dataset** has `label_bars_source` on every signal (yahoo or kite), and `meta.json` the count by source and
+  the last archive check.
+- 21 tests (`tests/test_backfill.py`), one through the real Kite path against the fake Kite of `test_kite.py`.
+
 ## 1.19.1
 
 ### The morning email says whether last night's backup worked

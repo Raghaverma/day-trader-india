@@ -32,6 +32,7 @@ label as an input (or on anything from later that day) would look brilliant and 
 """
 
 import argparse
+import collections
 import csv
 import datetime
 import glob
@@ -128,6 +129,7 @@ SIGNAL_COLS = [
     ("live_net_inr", LIVE, "the main account's real net (₹, after charges)"),
     ("live_r", LIVE, "the main account's real R"),
     ("label_bars", LABEL, "the bars the replay used: 1m (as the paper broker) or 5m (coarser, before 22 Oct 2026)"),
+    ("label_bars_source", LABEL, "whose bars those were: yahoo or kite (the archive file's source); read them apart"),
     ("label_filled", LABEL, "1 if the LIMIT buy filled within its 15 minutes"),
     ("label_fill_at", LABEL, "HH:MM of the fill"),
     ("label_fill", LABEL, "fill price (₹)"),
@@ -249,6 +251,30 @@ def cell(v):
     if isinstance(v, dict):
         return json.dumps(v, ensure_ascii=False, sort_keys=True)
     return v
+
+
+_SOURCES = {}
+
+
+def bars_source(home, interval, day, sym):
+    """The archive file's "source" (yahoo, kite) for the bars a replay used, or None."""
+    if interval not in ("1m", "5m"):
+        return None
+    key = (home, interval, day, sym)
+    if key not in _SOURCES:
+        doc = market.read_day(market.archive_path(home, interval, day, sym))
+        _SOURCES[key] = str(doc.get("source") or "yahoo").lower() if doc else None
+    return _SOURCES[key]
+
+
+def archive_check(home):
+    """The last archive check (backfill.py verify) in short, or None if it has never run."""
+    v = ac.read_json(os.path.join(home, "archive", "verify.json"))
+    if not isinstance(v, dict):
+        return None
+    return {"at": v.get("built_at"), "ok": v.get("ok"), "files": v.get("files"), "hard": v.get("hard_counts"),
+            "sources": {iv: st.get("sources") for iv, st in (v.get("intervals") or {}).items()},
+            "mixed_source_days": [x.get("day") for x in v.get("mixed_source_days") or []]}
 
 
 def index_bars(home, day, sym):
@@ -436,7 +462,7 @@ def signal_rows(arch, cfg, ctx, lives, days, max_charges_r=None):
             if L:
                 row.update(live_columns(L, sym))
             filled = r.get("fill") is not None and r.get("fill_at") is not None
-            row.update(label_bars=kind, label_filled=filled, label_fill_at=r.get("fill_at"), label_fill=r.get("fill"),
+            row.update(label_bars=kind, label_bars_source=bars_source(arch.home, kind, day, sym), label_filled=filled, label_fill_at=r.get("fill_at"), label_fill=r.get("fill"),
                        label_result=r.get("result"), label_exit_at=r.get("exit_at"), label_exit=r.get("exit"),
                        label_net_inr=r.get("net"), label_r=r.get("r"),
                        label_win=(r["net"] > 0) if r.get("net") is not None else None,
@@ -623,6 +649,9 @@ def build(home, settings, cfg):
     out["meta"] = {"version": VERSION, "built_at": nc.utc_iso(nc.utc_now()), "days": len(days),
                    "first_day": days[0] if days else None, "last_day": days[-1] if days else None,
                    "live_days": sorted(lives), "days_1m": len(arch.days1),
+                   "bars_sources": dict(sorted(collections.Counter(
+                       s.get("label_bars_source") or "none" for s in signals).items())),
+                   "archive_check": archive_check(home),
                    "journal_errors": {d: L["journal"]["error"] for d, L in lives.items()
                                       if (L.get("journal") or {}).get("error")},
                    "rows": {k: len(v) for k, v in out.items() if isinstance(v, list)}}

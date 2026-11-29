@@ -153,27 +153,76 @@ def split_by_day(sym, interval, doc):
     return days
 
 
-def write_day(home, sym, interval, day, bars, fetched_at):
-    """Keep the fuller copy: a day is (re)written only when this fetch has more bars than the file."""
-    path = archive_path(home, interval, day, sym)
-    old = read_day(path)
-    if old is not None and len(old.get("bars") or []) >= len(bars):
-        return False
+# Where a day's bars came from, best first. Kite is the exchange's data through the broker; Yahoo is an unofficial
+# feed (its stock bars stop at 15:15, its 09:15 bar has no volume). A better source replaces a worse one, never the
+# other way round, and the copy it replaces is kept in archive/superseded/, so nothing fetched is ever lost.
+SOURCE_RANK = {"kite": 2, "yahoo": 1}
+
+
+def doc_source(doc):
+    """"kite" for a chart doc nse_common.kite_answer served, else "yahoo"."""
+    try:
+        meta = doc["chart"]["result"][0].get("meta") or {}
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return "yahoo"
+    return str(meta.get("dataSource") or "yahoo").lower()
+
+
+def superseded_path(home, interval, day, sym, source):
+    return os.path.join(home, "archive", "superseded", interval, day,
+                        "%s.%s.json.gz" % (nc.nse_symbol(sym).replace("^", "_"), source))
+
+
+def clean_bars(bars):
+    """Sorted by time, one bar a timestamp (the last copy wins: a feed's later copy of a bar is the finished one)."""
+    by_t = {}
+    for b in bars:
+        by_t[int(b[0])] = list(b)
+    return [by_t[t] for t in sorted(by_t)]
+
+
+def _write_doc(path, doc):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    doc = {"symbol": nc.nse_symbol(sym), "interval": interval, "date": day, "source": "yahoo",
-           "fetched_at": fetched_at, "columns": ["epoch", "open", "high", "low", "close", "volume"],
-           "bars": [list(b) for b in bars]}
     tmp = path + ".tmp"
     with gzip.open(tmp, "wt", encoding="utf-8") as fh:
         json.dump(doc, fh, separators=(",", ":"))
     os.replace(tmp, path)
-    return True
+
+
+def write_day(home, sym, interval, day, bars, fetched_at, source="yahoo"):
+    """File one symbol's bars for one day, keeping the better copy and never losing one:
+    - same source: (re)written only when this fetch has more bars than the file (as always);
+    - a better source (Kite over Yahoo): replaces the file; the old copy moves to archive/superseded/;
+    - a worse source never replaces a better one.
+    Returns "written", "replaced" or False (the file was kept)."""
+    source = (source or "yahoo").lower()
+    bars = clean_bars(bars)
+    path = archive_path(home, interval, day, sym)
+    old = read_day(path)
+    verdict = "written"
+    if old is not None:
+        old_source = str(old.get("source") or "yahoo").lower()
+        new_rank, old_rank = SOURCE_RANK.get(source, 0), SOURCE_RANK.get(old_source, 0)
+        if new_rank < old_rank:
+            return False
+        if new_rank == old_rank and len(old.get("bars") or []) >= len(bars):
+            return False
+        if new_rank > old_rank:
+            keep = superseded_path(home, interval, day, sym, old_source)
+            os.makedirs(os.path.dirname(keep), exist_ok=True)
+            os.replace(path, keep)
+            verdict = "replaced"
+    _write_doc(path, {"symbol": nc.nse_symbol(sym), "interval": interval, "date": day, "source": source,
+                      "fetched_at": fetched_at, "columns": ["epoch", "open", "high", "low", "close", "volume"],
+                      "bars": bars})
+    return verdict
 
 
 def or_volume(rows):
-    """Volume of the opening range's 5-minute bars (09:15-09:30) from archive rows. Yahoo's 09:15 bar carries no
-    volume, so in practice this is 09:20-09:30, the same every day: a ratio of two of them is fair."""
-    return sum((r[5] or 0) for r in rows if "09:15" <= nc.ist_from_epoch(r[0]).strftime("%H:%M") < "09:30"
+    """Volume of the opening range's 5-minute bars from 09:20 to 09:30, from archive rows. 09:15 is left out on
+    purpose: Yahoo's 09:15 bar has no volume on almost every day and Kite's has the full five minutes, so only
+    09:20-09:30 measures the same thing every day, from either source, and a ratio of two of them is fair."""
+    return sum((r[5] or 0) for r in rows if "09:20" <= nc.ist_from_epoch(r[0]).strftime("%H:%M") < "09:30"
                and None not in r[1:5])
 
 
@@ -215,7 +264,8 @@ def archive(home, symbols, fetch, plan, pause=0.4, sleep=time.sleep, now=None):
     """Fetch each symbol for each (interval, rng-or-period) in `plan` and file the bars by day. Returns
     {"symbols", "requests", "failed": {sym: why}, "written": n day-files, "days": [dates]}."""
     stamp = nc.utc_iso(now)
-    out = {"symbols": len(symbols), "requests": 0, "failed": {}, "written": 0, "days": set()}
+    out = {"symbols": len(symbols), "requests": 0, "failed": {}, "written": 0, "replaced": 0, "days": set(),
+           "sources": {}}
     for sym in symbols:
         for interval, rng, period in plan:
             if out["requests"]:
@@ -226,9 +276,14 @@ def archive(home, symbols, fetch, plan, pause=0.4, sleep=time.sleep, now=None):
             except Exception as e:
                 out["failed"][sym] = ac.tail(str(e), 160)
                 continue
+            source = doc_source(doc)
+            out["sources"][source] = out["sources"].get(source, 0) + 1
             for day, bars in split_by_day(sym, interval, doc).items():
-                if write_day(home, sym, interval, day, bars, stamp):
+                got = write_day(home, sym, interval, day, bars, stamp, source)
+                if got:
                     out["written"] += 1
+                if got == "replaced":
+                    out["replaced"] += 1
                 out["days"].add(day)
     out["days"] = sorted(out["days"])
     return out
