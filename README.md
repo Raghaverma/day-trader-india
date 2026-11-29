@@ -169,6 +169,14 @@ default: `"deep": {"triage": {"mode": "off"}}` still reads every company and onl
 read (`<day>/deep/triage.json`, and a line in the morning note). `"mode": "on"` reads only those; the CIO sees the
 others marked "nothing new". Also `move_pct`, `volume_x`, `carry_sessions` and `sample`.
 
+### Hearing when the Mac goes quiet (1.19.4)
+
+The emails only come while the Mac is up. To hear when it is not (a power cut, a restart stuck at the FileVault
+screen, a crash), make a free check at healthchecks.io (period 5 minutes, grace 15) and put its ping URL in
+autopilot.json as `"heartbeat": {"url": "https://hc-ping.com/<uuid>"}`. The progress job pings it every 5 minutes
+and pings `/fail` with the reason when the morning mail would flag a problem; healthchecks.io emails you when the
+pings stop or fail.
+
 ### The dataset and the reasons in the progress email (1.19.0)
 
 `autopilot/dataset.py` keeps everything the autopilot has seen as CSV tables in `<trader folder>/dataset/`, rebuilt
