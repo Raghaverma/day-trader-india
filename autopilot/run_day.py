@@ -1023,6 +1023,13 @@ def cmd_deep(a):
     return deepscan.tick(home)
 
 
+def cmd_record(a):
+    """The NSE recorder (record.py): launchd's com.nse-autopilot-record runs this every minute. Its own job and its
+    own lock: it never holds up the tick, and a failure in it never touches the paper trades."""
+    import record
+    return record.main(["status"] if a.show else ["run"])
+
+
 def cmd_journal(a):
     import journal
     home = ac.trader_home()
@@ -1090,6 +1097,8 @@ def main(argv=None):
     p.add_argument("--now", help="test only")
     p = sub.add_parser("deep", help="the deep pre-market research, when it is due (launchd, every 5 minutes)")
     p.add_argument("--show", action="store_true", help="print today's deep pre-market status instead")
+    p = sub.add_parser("record", help="save what NSE publishes but does not keep, when due (launchd, every minute)")
+    p.add_argument("--show", action="store_true", help="print what is saved and what is missing instead")
     p = sub.add_parser("journal", help="rebuild the P&L journal (every trade, what it made or lost, and why)")
     p.add_argument("--print", dest="show_day", metavar="DAY", help="print one day's write-up instead")
     p = sub.add_parser("dataset", help="rebuild the dataset: every signal, trade, day and call as CSV tables")
@@ -1104,7 +1113,7 @@ def main(argv=None):
     try:
         return {"tick": cmd_tick, "eod": cmd_eod, "replay": cmd_replay, "status": cmd_status,
                 "selftest": cmd_selftest, "archive": cmd_archive, "progress": cmd_progress,
-                "journal": cmd_journal, "deep": cmd_deep, "dataset": cmd_dataset}[a.cmd](a)
+                "journal": cmd_journal, "deep": cmd_deep, "record": cmd_record, "dataset": cmd_dataset}[a.cmd](a)
     except (ac.AutopilotError, ValueError, OSError) as e:
         print("run_day.py: %s" % e, file=sys.stderr)
         return 2

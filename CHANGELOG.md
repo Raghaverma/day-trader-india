@@ -38,6 +38,25 @@
   a morning would send to the deep desks if only those with something new were read, whether the day's sit-outs were
   among them, and the tokens the rest used. 6 tests (`tests/test_intel.py`).
 
+## 1.19.5
+
+### The NSE recorder: saving what NSE does not keep
+
+- **`autopilot/record.py`**, run every minute by a new launchd job (`com.nse-autopilot-record`, in install.sh and
+  uninstall.sh; `run_day.py record`). It saves into the trader folder's `archive/`, as NSE served it: the pre-open
+  order book of every stock after 09:08 (indicative open, buy/sell quantity, best prices); after 19:00 the bulk and
+  block deals, FII/DII cash, the F&O ban list for the next session, the price-band list, the ASM and GSM lists and
+  the next 60 days of the event calendar, board meetings and corporate actions (none of which NSE keeps by date);
+  NSE's end-of-day files for stocks and indices (backfill.py's layout, and missing sessions in the last 30 again);
+  and after 01:00 every company's announcements of the day before (and missing days in the last 45).
+- Nothing is kept unless its header and NSE's own date check out (DATE1, the deals' Date, the FII/DII date, the ban
+  list's trade date, the pre-open timestamp at or after 09:08). A file NSE has not updated yet is tried again every
+  30 minutes (the pre-open every 2), 12 times at most; one NSE has already replaced is recorded as missed. At most 12
+  requests a run, 1 s apart. Its own lock; it never takes the tick's and never calls Claude.
+- State in `state/record.json`; the 08:42 progress email says what was saved, and warns when the recorder has not
+  run for 3 hours. `run_day.py record --show` lists what is saved and missing; `record.py announcements --from` fills
+  in past days. `"record": {"enabled": false}` turns it off. 17 tests (`tests/test_record.py`).
+
 ## 1.19.4
 
 ### A heartbeat, so you hear when the Mac goes quiet
