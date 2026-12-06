@@ -177,6 +177,26 @@ autopilot.json as `"heartbeat": {"url": "https://hc-ping.com/<uuid>"}`. The prog
 and pings `/fail` with the reason when the morning mail would flag a problem; healthchecks.io emails you when the
 pings stop or fail.
 
+### The NSE recorder: what NSE does not keep (1.19.5)
+
+Prices can be downloaded again later; much of what NSE publishes around them cannot. `autopilot/record.py` saves it
+every day, as NSE served it, into `<trader folder>/archive/` (gzip, a folder per kind, each with an `index.json`
+giving the URL, the time fetched, the SHA-256 and the date NSE's own content gives). Its own launchd job,
+`com.nse-autopilot-record`, runs every minute and fetches only what is due; it never takes the tick's lock.
+
+| When (IST) | What | Folder |
+|---|---|---|
+| 09:09, trading days | The pre-open order book of every stock: the indicative open, buy and sell quantity at 09:08, the best prices around it | `nse-preopen` |
+| 19:00, trading days | Bulk and block deals, FII/DII cash, the F&O ban list for the next session, the price-band list, the ASM and GSM surveillance lists, the next 60 days of the event calendar, board meetings and corporate actions | `nse-bulk`, `nse-block`, `nse-fiidii`, `nse-fo-ban`, `nse-sec-list`, `nse-asm`, `nse-gsm`, `nse-calendar`, `nse-board-meetings`, `nse-corp-actions` |
+| 19:00, trading days | NSE's end-of-day files for stocks and indices (and any missing in the last 30 sessions) | `nse-daily`, `nse-index` (backfill.py's layout) |
+| 01:00, every day | Every company's announcements disseminated the day before (and any day missing in the last 45) | `nse-announcements` |
+
+Each file is checked before it is kept: the right header and the right date (a list NSE has not updated yet waits
+and is tried again every 30 minutes, the pre-open every 2, 12 times at most; one NSE has already replaced is
+recorded as missed). The 08:42 email has a line saying what was saved. `python3 autopilot/run_day.py record --show`
+prints what is saved and what is missing; `python3 autopilot/record.py announcements --from YYYY-MM-DD` fills in
+past days. `"record": {"enabled": false}` in autopilot.json turns it off.
+
 ### The dataset and the reasons in the progress email (1.19.0)
 
 `autopilot/dataset.py` keeps everything the autopilot has seen as CSV tables in `<trader folder>/dataset/`, rebuilt

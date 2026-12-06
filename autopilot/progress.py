@@ -382,6 +382,7 @@ def snapshot(home, day, settings, cfg, now, fetch=None, jobs=None, running=None)
         "daily": ac.read_json(os.path.join(ac.day_dir(home, day), "daily.json")) or {},
         "problems": problems, "jobs": jobs, "now_utc": now,
         "backup": ac.read_json(os.path.join(home, "state", "backup.json")),
+        "record": ac.read_json(os.path.join(home, "state", "record.json")),
         "tick_running": running if running is not None else tick_running(),
     }
 
@@ -469,6 +470,16 @@ def backup_line(s):
             when, hours)
     size = " (%.0f MB)" % (b["bytes"] / 1e6) if b.get("bytes") else ""
     return "Backup: copied to %s on %s IST%s." % (where, when, size)
+
+
+def record_line(s):
+    """The NSE recorder's line (state/record.json, written by record.py), for the morning mail; None when it has
+    never run. Never lets the mail fail."""
+    try:
+        import record
+        return record.mail_line(s.get("record"), s["now_utc"])
+    except Exception as e:
+        return "!! The NSE recorder's status could not be read: %s" % ac.tail(str(e), 120)
 
 
 def premarket_lines(s):
@@ -627,9 +638,9 @@ def subject(kind, s):
 def body(kind, s, settings, cfg, pm):
     s["_health"] = health(s, settings)
     if kind in ("start", "closed"):
-        line = backup_line(s)
-        if line:
-            s["_health"].append(line)
+        for line in (backup_line(s), record_line(s)):
+            if line:
+                s["_health"].append(line)
     lines = ["NSE paper autopilot, %s, %s IST" % (s["weekday"], s["now"]), ""]
     if kind == "closed":
         lines += [doing_now(s, settings, cfg), "Next trading day: %s IST." % s["status"].get("next_open"), ""]
