@@ -598,7 +598,10 @@ def main(argv=None):
     if a.cmd == "status":
         return status(home, settings, cfg, now)
     with Lock(home) as got:
-        if not got:
+        if not got:                # the minute job is running: it says nothing, a command by hand says so
+            if a.cmd != "run":
+                print("the recorder is running right now; try again in a minute", file=sys.stderr)
+                return 1
             return 0
         if a.cmd == "announcements":
             if not a.first:
