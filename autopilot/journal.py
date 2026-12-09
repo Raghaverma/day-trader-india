@@ -15,7 +15,11 @@ The folder (autopilot.json "journal": {"enabled": true, "dir": "~/Desktop/NSE Tr
     days/<date>.md     the day in full: the strategy and its rules, Claude's news check before the open, every
                        account's trades (why each was bought, step by step; what happened; why it made or lost
                        money), the signals not taken (the trade cap, an account's own filter), Claude's analysis
-    <date>.pdf         the same page as a PDF, and Summary.pdf ("journal": {"pdf": true}; pdf.py, macOS WebKit)
+    Daily reports/<date>.pdf
+                       the same page as a PDF, and Summary.pdf at the top ("journal": {"pdf": true}; pdf.py, macOS
+                       WebKit)
+    Pre-market research/<date>.pdf
+                       the deep pre-market research note, copied in by deepscan.py
     My notes.md        yours: created once, never touched again
 
 Everything is rebuilt from the trader folder's own records (reports/<date>.json, state/paper.json and each paper
@@ -681,13 +685,18 @@ def build_day(home, day, cfg, settings=None):
             for A in day_accounts(home, day, rep, cfg)]
     sh = (rep.get("shadows") or {}).get("by_why") or {}
     D = dict(accs[0])
-    D.update(date=day, report=rep, accounts=accs, main=accs[0], ctx=ctx,
-             nifty_pct=r2(100 * (rep.get("benchmark") or {}).get("pct"))
-             if (rep.get("benchmark") or {}).get("pct") is not None else None,
+    D.update(date=day, report=rep, accounts=accs, main=accs[0], ctx=ctx, nifty_pct=nifty_pct_of(home, day, rep),
              signals=(rep.get("funnel") or {}).get("signals"),
              vetoed_net_if_taken=r2((sh.get("vetoed") or {}).get("net")),
              shorts_shadow_net=r2((sh.get("short_shadow") or {}).get("net")))
     return D
+
+
+def nifty_pct_of(home, day, rep):
+    """The Nifty 50's day in %: NSE's own close vs the session before, once the recorder has saved NSE's file that
+    evening (archive/nse-index), else the report's figure from report time (Yahoo); None without either."""
+    move = market.nse_index_close(home, day) or rep.get("benchmark") or {}
+    return r2(100 * move["pct"]) if move.get("pct") is not None else None
 
 
 def cap_time(rows, cfg):
@@ -980,16 +989,18 @@ Paper trading only: no broker, no real money.
   column has the reason in words. `best_R` is how far the trade went our way before it ended (1R = the
   planned risk).
 - **Daily P&L.csv**: one row per account per day, with each account's running total.
-- **<date>.pdf**: each trading day in full, as a PDF: the strategy and its rules that day, Claude's news check
+- **Daily reports/**: each trading day in full, as a PDF: the strategy and its rules that day, Claude's news check
   before the open, then every account's trades: why each was bought (the autopilot's steps: the signal, the
   plan, the checks, the Time Machine's odds, the size, the risk check, the order), what happened, and why it
   made or lost money; what the trade cap and each account's own filter kept out, replayed; Claude's analysis.
 - **days/**: the same day pages as plain text (Markdown).
+- **Pre-market research/**: the deep pre-market research note for each day, as a PDF, written before the open.
 - **My notes.md**: yours. The autopilot never changes it.
 
 It is rebuilt after each trading day's 15:35 report from the autopilot's own records (reports, paper trades,
-archived 1-minute bars), so every number matches the daily email. The reasons are worked out from prices
-by fixed rules. To rebuild by hand:
+archived 1-minute bars), so every number matches the daily email, but one: the Nifty's day is NSE's own close
+from the evening's files once they are saved (the 15:35 email has Yahoo's last price). The reasons are worked out
+from prices by fixed rules. To rebuild by hand:
 
     NSE_TRADER_HOME=~/Trading/nse-autopilot python3 ~/Trading/day-trader-india/autopilot/run_day.py journal
 """
@@ -1072,20 +1083,22 @@ def _write(folder, days, note, now_main=None, pdf_home=None):
         put("My notes.md", "# My notes\n\nYour own notes on the trades. The autopilot never changes this file.\n")
     if not pdf_home:
         return []
-    jobs = [("%s.pdf" % D["date"], lambda D=D: day_markdown(D), "NSE paper trading, %s" % D["date"]) for D in days]
+    jobs = [(os.path.join(ac.JOURNAL_DAY_PDFS, "%s.pdf" % D["date"]), lambda D=D: day_markdown(D),
+             "NSE paper trading, %s" % D["date"]) for D in days]
     jobs.append(("Summary.pdf", lambda: summary, "NSE paper trading: profit and loss"))
     return write_pdfs(pdf_home, folder, jobs)
 
 
 def _pdf_link(href):
-    """A link in the Markdown, as the PDFs have it: days/2026-11-20.md -> 2026-11-20.pdf (next to it)."""
+    """A link in the Markdown, as the PDFs have it: days/2026-11-20.md -> Daily reports/2026-11-20.pdf (the links
+    are in Summary.pdf, at the top of the folder)."""
     m = re.match(r"^days/(\d{4}-\d{2}-\d{2})\.md$", href)
-    return "%s.pdf" % m.group(1) if m else href
+    return "%s/%s.pdf" % (ac.JOURNAL_DAY_PDFS.replace(" ", "%20"), m.group(1)) if m else href
 
 
 def write_pdfs(home, folder, jobs):
-    """Each (file name, markdown, title) as a PDF at the top of the folder. A page is printed again only when its
-    HTML changed since the last good print (kept in .pdf/). Stops at the first failure, so a Mac with nobody logged
+    """Each (path in the folder, markdown, title) as a PDF. A page is printed again only when its HTML changed
+    since the last good print (kept in .pdf/ by file name). Stops at the first failure, so a Mac with nobody logged
     in costs one timeout, not one per day. Returns the errors."""
     import pdf
     cache = os.path.join(folder, ".pdf")
@@ -1093,14 +1106,15 @@ def write_pdfs(home, folder, jobs):
     for name, md, title in jobs:
         page = pdf.md_to_html(md(), title, link=_pdf_link)
         out = os.path.join(folder, name)
-        done = os.path.join(cache, name[:-4] + ".html")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        done = os.path.join(cache, os.path.basename(name)[:-4] + ".html")
         try:
             with open(done, encoding="utf-8") as fh:
                 if fh.read() == page and os.path.isfile(out):
                     continue
         except OSError:
             pass
-        todo = os.path.join(cache, name[:-4] + ".new.html")         # WebKit opens only an .html name
+        todo = done[:-5] + ".new.html"                              # WebKit opens only an .html name
         with open(todo, "w", encoding="utf-8") as fh:
             fh.write(page)
         try:

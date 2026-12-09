@@ -31,6 +31,9 @@ SCRIPTS = {
 }
 
 SETTINGS_FILE = "autopilot.json"
+# the journal folder's PDFs, each kind in a folder of its own (journal.py, deepscan.py)
+JOURNAL_DAY_PDFS = "Daily reports"              # <date>.pdf: each trading day's page
+JOURNAL_PREMARKET_PDFS = "Pre-market research"  # <date>.pdf: the deep pre-market research note
 DEFAULTS = {
     "universe": "nifty50",             # a scanner list name, or a list of symbols
     "premarket_from": "08:40",         # scan, news and Claude's veto, once

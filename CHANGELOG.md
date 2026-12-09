@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.19.6
+
+### The Nifty's day, as NSE closed it
+
+- **The report's Nifty 50 move** took its previous close from Yahoo's `chartPreviousClose`, which for ^NSEI often
+  still holds the close of the session before that: 8 Dec 2026 read +0.90% for a day NSE closed +0.05% (20 Nov,
+  26 Nov, 2 Dec, 3 Dec and 7 Dec were off too). `report.nifty_move` now takes the previous close from NSE's own
+  end-of-day file for the session before (`archive/nse-index`, saved by the recorder each evening; the session found
+  by the holiday calendar, `market.prev_session`), else from that session's bar in Yahoo's daily chart, and Yahoo's
+  meta field only as a last resort; `prev_from` says which. The close is still Yahoo's last price at 15:35 (NSE's
+  file is not out until the evening), so the email can be a few tenths of a percent off NSE's close.
+- **`report.benchmark`**: a report built after the evening's files (a late end of day, as on 9 Dec 2026, which read
+  "n/a") takes NSE's own figure for the day.
+- **The journal's Nifty column** (Summary, Daily P&L.csv, each day's page) is NSE's own Change(%) once the recorder has
+  saved the day's file (`market.nse_index_close`, `journal.nifty_pct_of`), else the report's figure; the next rebuild
+  corrects every past day. 14 tests (`tests/test_nifty_close.py`).
+
+### The journal folder, tidied
+
+- Each day's PDF goes in `Daily reports/<date>.pdf` and the deep pre-market note in `Pre-market research/<date>.pdf`
+  (`ac.JOURNAL_DAY_PDFS`, `ac.JOURNAL_PREMARKET_PDFS`, used by journal.py and deepscan.py); `Summary.pdf` stays at the
+  top of the folder and links into `Daily reports/`. Live since 7 Dec 2026.
+
 ## 1.19.5
 
 ### The NSE recorder: saving what NSE does not keep
