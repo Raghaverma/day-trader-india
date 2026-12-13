@@ -54,7 +54,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-COMMON_VERSION = "1.2.0"
+COMMON_VERSION = "1.2.1"
 
 UA = "Mozilla/5.0 (compatible)"
 
@@ -1083,7 +1083,16 @@ class KiteError(Exception):
 
 
 def kite_session_path(home=None):
-    return os.path.join(home or trader_home(), KITE_SESSION_FILE)
+    """The Kite login's session file. A paper account of the autopilot (<autopilot>/accounts/<name>) has no login of
+    its own: it reads the autopilot's, so every account prices its quotes and fills from the same source."""
+    home = os.path.abspath(home or trader_home())
+    path = os.path.join(home, KITE_SESSION_FILE)
+    parent = os.path.dirname(home)
+    if not os.path.exists(path) and os.path.basename(parent) == "accounts":
+        main = os.path.join(os.path.dirname(parent), KITE_SESSION_FILE)
+        if os.path.exists(main):
+            return main
+    return path
 
 
 def kite_expiry(login_utc):

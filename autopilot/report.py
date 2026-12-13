@@ -24,6 +24,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autopilot_common as ac  # noqa: E402
+import market  # noqa: E402
 
 nc = ac.nc
 _TICKET = None
@@ -106,23 +107,72 @@ def fetch_bars(sym):
     return ticket().fetch_bars(sym)
 
 
-def nifty_move(timeout=15):
-    """The Nifty 50 index on the day: {"close", "prev_close", "pct"} from Yahoo (^NSEI), or None."""
-    url = nc.yahoo_chart_url("^NSEI", "1d", "5m")
+def _chart(rng, interval, timeout=15):
+    """Yahoo's chart for ^NSEI (from Kite when logged in, see nc.kite_answer): the "result" object (meta,
+    timestamps, quotes). Raises on any failure."""
+    url = nc.yahoo_chart_url("^NSEI", rng, interval)
+    served = nc.kite_answer(url)
+    if served is not None:
+        return json.loads(served)["chart"]["result"][0]
+    req = urllib.request.Request(url, headers={"User-Agent": nc.UA, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))["chart"]["result"][0]
+
+
+def _daily_close(day, timeout=15):
+    """The Nifty 50's close on `day` (a date) from Yahoo's daily bars, or None."""
     try:
-        served = nc.kite_answer(url)
-        if served is not None:
-            meta = json.loads(served)["chart"]["result"][0]["meta"]
-        else:
-            req = urllib.request.Request(url, headers={"User-Agent": nc.UA, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                meta = json.loads(r.read().decode("utf-8"))["chart"]["result"][0]["meta"]
-        close, prev = _f(meta.get("regularMarketPrice")), _f(meta.get("chartPreviousClose"))
-        if close and prev:
-            return {"close": close, "prev_close": prev, "pct": round(close / prev - 1, 5)}
+        res = _chart("1mo", "1d", timeout)
+        closes = res["indicators"]["quote"][0]["close"]
+        for t, c in zip(res.get("timestamp") or [], closes):
+            if nc.ist_from_epoch(t).date() == day and _f(c):
+                return round(float(c), 2)
     except Exception:
         return None
     return None
+
+
+def nifty_move(home=None, day=None, cfg=None, timeout=15):
+    """The Nifty 50 index on the day: {"close", "prev_close", "pct", "prev_from"}, or None.
+
+    The close is Yahoo's last price for ^NSEI when the report runs. The previous close is NSE's own close for the
+    session before `day`, from the file the recorder saved that evening (archive/nse-index), else that session's
+    close in Yahoo's daily bars. Yahoo's "chartPreviousClose" is the last resort only: for ^NSEI it often still
+    holds the close of the session before that (8 Dec 2026 read +0.90% for a day NSE closed +0.05%)."""
+    try:
+        meta = _chart("1d", "5m", timeout)["meta"]
+    except Exception:
+        return None
+    close = _f(meta.get("regularMarketPrice"))
+    if not close:
+        return None
+    prev, source = None, None
+    d = datetime.date.fromisoformat(day) if isinstance(day, str) else day
+    if home and d:
+        p = market.prev_session(home, d, cfg)
+        if p:
+            nse = market.nse_index_close(home, p.isoformat())
+            if nse:
+                prev, source = nse["close"], "nse"
+            else:
+                prev, source = _daily_close(p, timeout), "yahoo daily"
+    if not prev:
+        prev, source = _f(meta.get("chartPreviousClose")), "yahoo meta"
+    if not prev:
+        return None
+    return {"close": close, "prev_close": prev, "pct": round(close / prev - 1, 6), "prev_from": source}
+
+
+def benchmark(home, day, cfg=None, index_move=None):
+    """The report's Nifty 50 for the day. NSE's own close once the recorder has saved it (a report built late, after
+    the evening's files), else nifty_move at report time; None when index_move is False (a replay, or a report
+    for an earlier day without NSE's file)."""
+    nse = market.nse_index_close(home, day)
+    if nse:
+        return nse
+    if index_move is False:
+        return None
+    return index_move() if index_move else nifty_move(home, day, cfg)
 
 
 # ---------------------------------------------------------------- the pieces
@@ -506,7 +556,7 @@ def build(home, day, settings, cfg, bars=None, index_move=None):
         bars = lambda sym: ticket().read_bars_file(pattern.replace("{sym}", sym))
     if index_move is None and nc.test_mode():
         index_move = False                                   # a replay never reaches for today's index
-    move = (index_move or nifty_move)() if index_move is not False else None
+    move = benchmark(home, day, cfg, index_move)
     sh = shadows(st, day, cfg, bars)
     plans = {c["symbol"]: {"entry": (c.get("plan") or {}).get("entry"), "stop": (c.get("plan") or {}).get("stop"),
                            "at": (c.get("trigger") or {}).get("at")}

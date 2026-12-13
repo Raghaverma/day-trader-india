@@ -6,6 +6,7 @@ them ("did ORB do better when the Nifty was above its 50-day average?"); the arc
 drops after 30 days (1-minute) and 60 days (5-minute), so the setups can be tested over years later.
 """
 
+import csv
 import datetime
 import gzip
 import json
@@ -137,6 +138,46 @@ def index_move(fetch, day, upto_hhmm):
         return None
     pct = done[-1][2] / float(bars[0][1]) - 1
     return {"pct": round(100 * pct, 3), "tag": "up" if pct > 0 else "down"}
+
+
+# ---------------------------------------------------------------- NSE's own close for the day
+
+def nse_index_close(home, day, name="Nifty 50"):
+    """NSE's own end-of-day figure for an index on `day` (ISO date), from the file the recorder (record.py) saves
+    each evening into archive/nse-index: {"close", "prev_close", "pct", "source": "nse"}, pct a fraction as in
+    report.nifty_move: NSE's own published Change(%), so a page shows exactly NSE's figure (worked out from the
+    close only when that column is blank). None when the file is not there (yet), or has no usable row for it."""
+    path = os.path.join(home, "archive", "nse-index", "%s.csv.gz" % day)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with gzip.open(path, "rt", encoding="utf-8", errors="replace") as fh:
+            for row in csv.DictReader(fh):
+                if (row.get("Index Name") or "").strip().lower() != name.lower():
+                    continue
+                close = float(row["Closing Index Value"])
+                prev = close - float(row["Points Change"])
+                if close <= 0 or prev <= 0:
+                    return None
+                try:
+                    pct = round(float(row["Change(%)"]) / 100, 6)
+                except (KeyError, TypeError, ValueError):
+                    pct = round(close / prev - 1, 6)
+                return {"close": round(close, 2), "prev_close": round(prev, 2), "pct": pct, "source": "nse"}
+    except (OSError, EOFError, ValueError, TypeError, KeyError):
+        return None
+    return None
+
+
+def prev_session(home, day, cfg=None):
+    """The NSE session before `day` (a date), by the holiday calendar, as record.py finds sessions."""
+    hol, _years = nc.load_holidays(cfg, os.path.join(home, "state"))
+    d = day - datetime.timedelta(days=1)
+    for _ in range(30):
+        if nc.trading_day(d, hol, cfg)[0]:
+            return d
+        d -= datetime.timedelta(days=1)
+    return None
 
 
 # ---------------------------------------------------------------- the bar archive

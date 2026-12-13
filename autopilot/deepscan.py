@@ -1091,7 +1091,9 @@ class Day(object):
                 paths["pdf"] = self.p("note.pdf")
                 jdir = os.path.expanduser(str((self.settings.get("journal") or {}).get("dir") or ""))
                 if jdir and os.path.isdir(jdir) and not self.limit:
-                    shutil.copyfile(self.p("note.pdf"), os.path.join(jdir, "%s pre-market research.pdf" % self.day))
+                    pdir = os.path.join(jdir, ac.JOURNAL_PREMARKET_PDFS)
+                    os.makedirs(pdir, exist_ok=True)
+                    shutil.copyfile(self.p("note.pdf"), os.path.join(pdir, "%s.pdf" % self.day))
                 self.st["phase2"]["pdf"] = "ok"
             except Exception as e:
                 self.st["phase2"]["pdf"] = "failed: %s" % ac.tail(str(e), 200)

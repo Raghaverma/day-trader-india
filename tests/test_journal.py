@@ -238,10 +238,11 @@ class Files(HomeBase):
         with mock.patch("pdf.render", side_effect=fake_render):
             self.replay()
             self.assertEqual(sorted(printed), [DAY + ".pdf", "Summary.pdf"])
-            for name in (DAY + ".pdf", "Summary.pdf"):
+            for name in (os.path.join("Daily reports", DAY + ".pdf"), "Summary.pdf"):
                 self.assertTrue(os.path.isfile(os.path.join(self.out, name)), name)
+            self.assertFalse(os.path.exists(os.path.join(self.out, DAY + ".pdf")))   # day PDFs not at the top
             with open(os.path.join(self.out, ".pdf", "Summary.html"), encoding="utf-8") as fh:
-                self.assertIn('href="%s.pdf"' % DAY, fh.read())              # the summary links to the PDFs
+                self.assertIn('href="Daily%%20reports/%s.pdf"' % DAY, fh.read())    # the summary links to the PDFs
             del printed[:]
             with mock.patch.object(journal.nc, "utc_now", return_value=journal.nc.utc_now()):
                 journal.write_all(self.d, ac.load_settings(self.d), ac.load_cfg(self.d))
@@ -255,7 +256,7 @@ class Files(HomeBase):
         with mock.patch("pdf.render", side_effect=pdf.PdfError("no session")) as r:
             folder, n, note = journal.write_all(self.d, ac.load_settings(self.d), ac.load_cfg(self.d))
         self.assertEqual(r.call_count, 1)
-        self.assertIn("PDF: %s.pdf: no session" % DAY, note)
+        self.assertIn("PDF: %s: no session" % os.path.join("Daily reports", DAY + ".pdf"), note)
         self.assertTrue(os.path.isfile(os.path.join(self.out, "days", DAY + ".md")))   # the text pages are there
 
     def test_my_notes_is_never_overwritten(self):

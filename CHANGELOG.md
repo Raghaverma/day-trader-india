@@ -2,6 +2,14 @@
 
 ## 1.20.0
 
+Live on the paper accounts from 14 Dec 2026, with 1.19.6 merged in: the report's Nifty chart (`report._chart`) asks
+Kite first too, so a day on Kite takes the Nifty from Kite, and Yahoo only as the fallback.
+
+- **The other paper accounts use the autopilot's Kite login.** Each account runs its tools in its own folder
+  (`accounts/<cap>`), where `kite-session.json` never is, so its quotes and paper fills would have stayed on Yahoo
+  while the main account's came from Kite. `nse_common.kite_session_path` (nse_common 1.2.1) now falls back to the
+  autopilot's own file for an account folder (a rejected token marks that one file dead, for every account). 1 test.
+
 ### The archive's sources, a backfill from Kite, and an archive check
 
 - **The opening-volume filter measured the wrong thing live, now fixed.** `market.or_volume` counted 09:15-09:30, but
@@ -37,6 +45,29 @@
   tests two rules on the replayed ORB signals (exit on material news; skip after it); `triage` says which companies
   a morning would send to the deep desks if only those with something new were read, whether the day's sit-outs were
   among them, and the tokens the rest used. 6 tests (`tests/test_intel.py`).
+
+## 1.19.6
+
+### The Nifty's day, as NSE closed it
+
+- **The report's Nifty 50 move** took its previous close from Yahoo's `chartPreviousClose`, which for ^NSEI often
+  still holds the close of the session before that: 8 Dec 2026 read +0.90% for a day NSE closed +0.05% (20 Nov,
+  26 Nov, 2 Dec, 3 Dec and 7 Dec were off too). `report.nifty_move` now takes the previous close from NSE's own
+  end-of-day file for the session before (`archive/nse-index`, saved by the recorder each evening; the session found
+  by the holiday calendar, `market.prev_session`), else from that session's bar in Yahoo's daily chart, and Yahoo's
+  meta field only as a last resort; `prev_from` says which. The close is still Yahoo's last price at 15:35 (NSE's
+  file is not out until the evening), so the email can be a few tenths of a percent off NSE's close.
+- **`report.benchmark`**: a report built after the evening's files (a late end of day, as on 9 Dec 2026, which read
+  "n/a") takes NSE's own figure for the day.
+- **The journal's Nifty column** (Summary, Daily P&L.csv, each day's page) is NSE's own Change(%) once the recorder has
+  saved the day's file (`market.nse_index_close`, `journal.nifty_pct_of`), else the report's figure; the next rebuild
+  corrects every past day. 14 tests (`tests/test_nifty_close.py`).
+
+### The journal folder, tidied
+
+- Each day's PDF goes in `Daily reports/<date>.pdf` and the deep pre-market note in `Pre-market research/<date>.pdf`
+  (`ac.JOURNAL_DAY_PDFS`, `ac.JOURNAL_PREMARKET_PDFS`, used by journal.py and deepscan.py); `Summary.pdf` stays at the
+  top of the folder and links into `Daily reports/`. Live since 7 Dec 2026.
 
 ## 1.19.5
 

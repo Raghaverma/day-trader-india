@@ -232,6 +232,18 @@ class Answers(KiteBase):
         self.assertIsNone(self.answer(nc.yahoo_chart_url("RELIANCE", "1d", "5m")))
         self.assertEqual(len(self.fake.calls), n)                               # no second try today
 
+    def test_a_paper_account_uses_the_autopilots_login(self):
+        self.login()
+        acct = os.path.join(self.home, "accounts", "cap3")
+        os.makedirs(acct)
+        main = os.path.join(os.path.abspath(self.home), "kite-session.json")
+        self.assertEqual(nc.kite_session_path(acct), main)
+        self.assertIsNotNone(nc.kite_session(acct, NOW))
+        other = os.path.join(self.home, "elsewhere")                            # not an account: its own file only
+        os.makedirs(other)
+        self.assertEqual(nc.kite_session_path(other), os.path.join(os.path.abspath(other), "kite-session.json"))
+        self.assertIsNone(nc.kite_session(other, NOW))
+
     def test_rate_limit_retries(self):
         self.login()
         real, seen = self.fake, {"n": 0}
