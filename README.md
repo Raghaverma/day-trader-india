@@ -197,6 +197,34 @@ recorded as missed). The 08:42 email has a line saying what was saved. `python3 
 prints what is saved and what is missing; `python3 autopilot/record.py announcements --from YYYY-MM-DD` fills in
 past days. `"record": {"enabled": false}` in autopilot.json turns it off.
 
+### The results account: a second paper account (1.21.0)
+
+`autopilot/results_account.py` is a paper account with a strategy of its own, beside the main one. It buys companies
+whose shares jump on strong results and holds each for 60 trading days:
+
+- It watches the 300 most traded companies on NSE (the median value traded a day over 126 sessions) above ₹20.
+- Results are strong when, over the day of the board meeting and the day after, the share beats the Nifty (NIFTYBEES)
+  by 5 points or more and trades at least twice its usual volume on one of the two days.
+- It buys at the next open, the strongest first, in 20 slots of 1/20 of the account, and sells at the open 60 trading
+  days later. No stop, no target.
+
+In a backtest these rules made about 23% a year before tax from March 2021 to December 2026, against 11% for the Nifty
+fund, with a worst fall of 23% and up to 18 months below an earlier high; they lagged the Nifty in 2018, 2019 and 2025.
+The rules were fixed before that test and are constants in the code, not settings. A backtest is not a promise: the
+account is there to see whether it holds up.
+
+It decides in the evening, once the NSE recorder has saved the day's files (about 19:00), and never goes to the network
+itself. An order fills at the next official open, only if it was decided before it, with 0.15% of slippage and Zerodha's
+delivery charges; a share locked at its limit all day does not fill. Splits, bonuses, dividends, rights, demergers and
+new symbols are applied to what it holds. Idle cash earns nothing.
+
+Turn it on with `"results_account": {"enabled": true, "cash": 1000000, "mail": true}` in autopilot.json. It needs the
+recorder (`"record"`) and 60 saved sessions (`backfill.py daily` fetches past ones). Its job is
+`com.nse-autopilot-results`, its folder `<trader folder>/accounts/results/` (`state.json`, and `days/<date>.json` with
+every result it looked at, what it decided and when). It has a section in the 08:42 email, sends an email on evenings
+when it bought, sold or has something to do, and keeps a page and its finished trades in the journal's folder under
+`Results account/`. `python3 autopilot/run_day.py results --show` prints it.
+
 ### The dataset and the reasons in the progress email (1.19.0)
 
 `autopilot/dataset.py` keeps everything the autopilot has seen as CSV tables in `<trader folder>/dataset/`, rebuilt
@@ -296,6 +324,7 @@ nse-<skill>/   SKILL.md + one script each (scan.py, news.py, entry.py, exit.py, 
 hooks/         the plugin's hooks: gate.py, record_prompt.py, session_status.py
 autopilot/     the paper autopilot: run_day.py (launchd tick), report.py, claude_run.py, mail.py,
                shorts.py, sizes.py, whatif.py, market.py, study.py, prompts/, install.sh, ...
+               record.py (what NSE publishes, saved daily), results_account.py (the second paper account)
 tests/         unittest suite + offline fixtures
 CHANGELOG.md   what changed in each version        PORTING.md   how the port was done
 ```

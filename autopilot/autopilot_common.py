@@ -77,6 +77,9 @@ DEFAULTS = {
     # more paper accounts that trade for real on paper, one per cap, in <trader folder>/accounts/cap<N>/ (accounts.py):
     # the main config with that many trades a day and a daily loss limit of that many times the max loss a trade
     "accounts": {"enabled": False, "caps": [5, 8, 10], "filters": {}},
+    # a second paper account with a strategy of its own (results_account.py): it buys companies that jump on strong
+    # results and holds them 60 trading days. Its own job, folder, cash and mail; its rules are not settings.
+    "results_account": {"enabled": False, "cash": 1000000, "mail": True},
     # keep the day's 1- and 5-minute bars (Yahoo drops them after 30 / 60 days) in archive/ in the trader folder
     "archive": {"enabled": False, "pause_s": 0.4},
     # test and replay only (NSE_TEST_MODE=1): extra arguments per step, "{sym}" is replaced by the symbol,

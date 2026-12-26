@@ -561,8 +561,8 @@ def backfill_announcements(home, first, last, now, fetcher=None, show=print):
 
 
 class Lock(object):
-    def __init__(self, home):
-        self.path = os.path.join(home, "state", ".record.lock")
+    def __init__(self, home, name=".record.lock"):
+        self.path = os.path.join(home, "state", name)
         self.fh = None
 
     def __enter__(self):

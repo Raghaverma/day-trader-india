@@ -20,6 +20,7 @@ LABEL="com.nse-autopilot"
 PROGRESS_LABEL="com.nse-autopilot-progress"
 DEEP_LABEL="com.nse-autopilot-deep"
 RECORD_LABEL="com.nse-autopilot-record"
+RESULTS_LABEL="com.nse-autopilot-results"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TRADER_HOME="$HOME/Trading/nse-autopilot"
 while [ $# -gt 0 ]; do
@@ -161,6 +162,9 @@ write_plist "$DEEP_LABEL" deep deep
 # the NSE recorder (record.py): what NSE publishes but does not keep (pre-open book, ban and surveillance lists,
 # deals, calendar, announcements), its own job so it never holds up the tick
 write_plist "$RECORD_LABEL" record record
+# the results account (results_account.py): the second paper account, its own job so it never touches the tick; it does
+# nothing until "results_account": {"enabled": true} in autopilot.json
+write_plist "$RESULTS_LABEL" results results
 
 say "6/6 Selftest inside launchd (this also sends one test email if mail is on)"
 rm -f "$SUPPORT/selftest.result"

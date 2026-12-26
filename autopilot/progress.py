@@ -482,6 +482,16 @@ def record_line(s):
         return "!! The NSE recorder's status could not be read: %s" % ac.tail(str(e), 120)
 
 
+def results_account_lines(home, settings, cfg, now):
+    """The results account's section (results_account.py) for the morning mail, [] when it is off. Never lets the mail
+    fail."""
+    try:
+        import results_account
+        return results_account.morning_lines(home, settings, cfg, now)
+    except Exception as e:
+        return ["!! The results account could not be read: %s" % ac.tail(str(e), 120)]
+
+
 def premarket_lines(s):
     pre = s["phases"].get("premarket") or {}
     if not pre:
@@ -645,6 +655,8 @@ def body(kind, s, settings, cfg, pm):
     if kind == "closed":
         lines += [doing_now(s, settings, cfg), "Next trading day: %s IST." % s["status"].get("next_open"), ""]
         lines += s["_health"]
+        if s.get("results_account"):
+            lines += [""] + s["results_account"]
         lines += ["", "Paper only: no broker, no real money. Not financial advice."]
         return "\n".join(lines)
     if kind == "start":
@@ -667,6 +679,8 @@ def body(kind, s, settings, cfg, pm):
     lines += ["TRADES"] + trade_lines(s, cfg) + [""]
     lines += ["SIGNALS"] + signal_lines(s) + [""]
     lines += ["PRE-MARKET"] + premarket_lines(s) + [""]
+    if kind == "start" and s.get("results_account"):
+        lines += s["results_account"] + [""]
     if s["problems"]:
         lines += ["PROBLEMS"] + ["  " + p for p in s["problems"][-10:]] + [""]
     if kind != "wrapup":
@@ -760,6 +774,8 @@ def run(home, settings, cfg, now, show=False, force=False, sender=None, fetch=No
         kind, key = d
     fetch = fetch if fetch is not None else (None if nc.test_mode() else market.fetch_chart)
     s = snapshot(home, day, settings, cfg, now, fetch=fetch, jobs=jobs, running=running)
+    if kind in ("start", "closed"):
+        s["results_account"] = results_account_lines(home, settings, cfg, now)
     text = body(kind, s, settings, cfg, pm)
     subj = subject(kind, s)
     if show:

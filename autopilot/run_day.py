@@ -8,6 +8,7 @@ keyboard, on PAPER only, and writes the end-of-day report. Standard library only
     python3 run_day.py progress    # the half-hourly progress email, when one is due (progress.py)
     python3 run_day.py journal     # rebuild the P&L journal: every trade, what it made or lost, and why
     python3 run_day.py dataset     # rebuild the dataset: every signal, trade, day and call as CSV tables
+    python3 run_day.py results     # the results account, the second paper account, when due (results_account.py)
     python3 run_day.py eod --date 2026-11-13     # rebuild and resend a day's report
     NSE_TEST_MODE=1 python3 run_day.py replay --date 2026-11-13 --times 08:45,10:05,15:35
 
@@ -1007,6 +1008,10 @@ def cmd_status(a):
         for s in accounts.all_summaries(home, day, settings, cfg):
             print("  account %-30s orders %d, open %d, closed %d (%d won), net %s, cash %s" % (
                 s["label"], s["orders"], s["still_open"], s["closed"], s["wins"], s["net"], s.get("cash")))
+    import results_account
+    book = results_account.load_state(home)
+    if results_account.settings_of(settings)["enabled"] and book and book.get("session"):
+        print("  results account, close of %s: %s" % (book["session"], results_account.money_line(book)))
     return 0
 
 
@@ -1032,6 +1037,13 @@ def cmd_record(a):
     own lock: it never holds up the tick, and a failure in it never touches the paper trades."""
     import record
     return record.main(["status"] if a.show else ["run"])
+
+
+def cmd_results(a):
+    """The results account (results_account.py): launchd's com.nse-autopilot-results runs this every minute. Its own
+    job, lock and folder: it never touches the main account."""
+    import results_account
+    return results_account.main((["--show"] if a.show else []) + (["--now", a.now] if a.now else []))
 
 
 def cmd_journal(a):
@@ -1103,6 +1115,9 @@ def main(argv=None):
     p.add_argument("--show", action="store_true", help="print today's deep pre-market status instead")
     p = sub.add_parser("record", help="save what NSE publishes but does not keep, when due (launchd, every minute)")
     p.add_argument("--show", action="store_true", help="print what is saved and what is missing instead")
+    p = sub.add_parser("results", help="the results account, the second paper account, when due (launchd, every minute)")
+    p.add_argument("--show", action="store_true", help="print the account in plain words; do nothing")
+    p.add_argument("--now", help="test only")
     p = sub.add_parser("journal", help="rebuild the P&L journal (every trade, what it made or lost, and why)")
     p.add_argument("--print", dest="show_day", metavar="DAY", help="print one day's write-up instead")
     p = sub.add_parser("dataset", help="rebuild the dataset: every signal, trade, day and call as CSV tables")
@@ -1117,7 +1132,8 @@ def main(argv=None):
     try:
         return {"tick": cmd_tick, "eod": cmd_eod, "replay": cmd_replay, "status": cmd_status,
                 "selftest": cmd_selftest, "archive": cmd_archive, "progress": cmd_progress,
-                "journal": cmd_journal, "deep": cmd_deep, "record": cmd_record, "dataset": cmd_dataset}[a.cmd](a)
+                "journal": cmd_journal, "deep": cmd_deep, "record": cmd_record, "dataset": cmd_dataset,
+                "results": cmd_results}[a.cmd](a)
     except (ac.AutopilotError, ValueError, OSError) as e:
         print("run_day.py: %s" % e, file=sys.stderr)
         return 2

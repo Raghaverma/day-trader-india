@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.21.0
+
+A second paper account with a strategy of its own. What the main paper account trades does not change.
+
+- **The results account** (`autopilot/results_account.py`, off by default). It buys companies whose shares jump on
+  strong results and holds each for 60 trading days: the 300 most traded NSE companies; 5 points or more ahead of the
+  Nifty over the day of the results board meeting and the day after, on at least twice the usual volume; bought at the
+  next open in 20 slots of 1/20 each; no stop. The rules were fixed before their final test and are constants, not
+  settings. It has its own job (`com.nse-autopilot-results`), folder (`accounts/results/`), cash and mail, and reads or
+  writes nothing of the main account's.
+- **No hindsight.** Orders are decided and saved in the evening and fill at the next official open, only when they
+  were decided before it, with 0.15% of slippage and Zerodha's delivery charges. A share locked at its limit all day does
+  not fill. A Mac that was off catches up session by session; a buy that missed more than 2 opens is dropped.
+- **No network.** It works from what the NSE recorder saves each evening: the end-of-day file, the board meetings, the
+  corporate actions and the price-band list (which tells funds from companies). Splits, bonuses, dividends, rights,
+  demergers and new symbols are handled; a split the price does not show is not applied, and is said in the mail.
+- **Checked against the backtest.** Replayed over 3 Aug to 24 Dec 2026, it measured the 432 results both had looked at
+  the same to 0.01 points, and the 16 finished trades both made closed on the same day within 0.22 points of each
+  other. Over those five months the account lost 1.9% while the Nifty fund gained 3.1%.
+- A section in the 08:42 mail, a mail on evenings with something to say, `Results account/` in the journal's folder
+  (a page, a PDF and the finished trades as a CSV) and `run_day.py results --show`. 41 tests.
+
 ## 1.20.1
 
 Measurement only: what the paper account trades does not change.

@@ -995,6 +995,8 @@ Paper trading only: no broker, no real money.
   made or lost money; what the trade cap and each account's own filter kept out, replayed; Claude's analysis.
 - **days/**: the same day pages as plain text (Markdown).
 - **Pre-market research/**: the deep pre-market research note for each day, as a PDF, written before the open.
+- **Results account/**: the second paper account, which buys companies that jump on strong results and holds them 60
+  trading days: what it holds, why, and every finished trade. Kept apart from the files above. Not there while it is off.
 - **My notes.md**: yours. The autopilot never changes it.
 
 It is rebuilt after each trading day's 15:35 report from the autopilot's own records (reports, paper trades,
