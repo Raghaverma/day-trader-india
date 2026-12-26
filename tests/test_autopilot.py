@@ -633,8 +633,10 @@ class CostFilterAndShorts(HomeBase):
         st = self.state()
         reg = st["phases"]["premarket"]["regime"]
         self.assertEqual((reg["nifty_trend"], reg["vix_band"]), ("up", "low"))
-        self.assertEqual(st["candidates"]["RELIANCE"]["tags"],
-                         {"nifty_trend": "up", "vix_band": "low", "nifty_today": "up"})
+        c = st["candidates"]["RELIANCE"]
+        width = market.or_width_tag(c["or_high"], c["or_low"])
+        self.assertIn(width, ("1.5% or wider", "under 1.5%"))
+        self.assertEqual(c["tags"], {"nifty_trend": "up", "vix_band": "low", "nifty_today": "up", "or_width": width})
         self.assertEqual(st["phases"]["index_by_bar"]["10:05"]["tag"], "up")
         by_tag = self.doc("reports", "scorecard.json")["totals"]["edge"]["by_tag"]
         self.assertEqual(by_tag["long / nifty_trend"]["up"]["n"], 1)
@@ -972,6 +974,28 @@ class Slippage(unittest.TestCase):
         # a row without bp_r (a scorecard day from before 1.5.0) is left out, never counted as an exact fill
         self.assertEqual(report.slippage(rows + [{"day": "2026-10-01", "r": 5.0}])["n"], 30)
         self.assertEqual(report.slippage([])["levels"], [])
+
+    def test_the_opening_range_width_tag(self):
+        self.assertEqual(market.or_width_tag(101.5, 100), "1.5% or wider")
+        self.assertEqual(market.or_width_tag(101.49, 100), "under 1.5%")
+        for bad in ((None, 100), (101, None), (101, 0), (99, 100), ("x", 100)):
+            self.assertIsNone(market.or_width_tag(*bad))
+
+    def test_the_leads_are_split_on_the_signals_the_volume_filter_lets_through(self):
+        sig = lambda day, r, side="long", **tags: {"day": day, "side": side, "why": "traded", "r": r, "bp_r": 0.02,
+                                                   "tags": tags}
+        loud = {"open_volume": "1.5x or more"}
+        rs = [sig("2026-11-27", 9.0, nifty_today="up", or_width="under 1.5%", **loud),      # measured wrong until 30 Nov
+              sig("2026-11-30", 1.0, nifty_today="up", or_width="1.5% or wider", **loud),
+              sig("2026-12-01", -0.5, nifty_today="down", or_width="1.5% or wider", **loud),
+              sig("2026-12-01", -0.4, nifty_today="up", open_volume="under 0.8x"),
+              sig("2026-12-01", 0.7, side="short", nifty_today="up", **loud)]
+        t = report.edge(rs)["by_tag"]
+        n = lambda key: {v: g["n"] for v, g in t[key].items()}
+        self.assertEqual(n("long / open_volume"), {"1.5x or more": 2, "under 0.8x": 1})
+        self.assertEqual(n("long / nifty_today"), {"down": 1, "up": 3})
+        self.assertEqual(n("long, opening volume 1.5x or more / nifty_today"), {"down": 1, "up": 1})
+        self.assertEqual(n("long, opening volume 1.5x or more / or_width"), {"1.5% or wider": 2})
 
     def test_edge_groups_carry_per_day_and_slippage(self):
         rs = [{"day": "2026-11-12", "side": "long", "why": "traded", "r": 1.0, "bp_r": 0.02},

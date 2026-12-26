@@ -142,7 +142,7 @@ class Archive(object):
                     if rows:
                         out.setdefault(sym, {})[day] = {
                             "o": rows[0][1], "h": max(b[2] for b in rows), "l": min(b[3] for b in rows),
-                            "c": rows[-1][4], "or_vol": sum(b[5] or 0 for b in rows if hm(b[0]) < "09:30")}
+                            "c": rows[-1][4], "or_vol": market.or_volume(rows)}
             self._daily = out
         return self._daily
 

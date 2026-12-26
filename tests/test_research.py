@@ -139,6 +139,26 @@ class OpeningVolumeTag(unittest.TestCase):
         self.assertEqual(market.rvol_band(0.5), "under 0.8x")
         self.assertIsNone(market.opening_rvol(d, fetch, "RELIANCE", "2026-11-07"))   # 2 days before: too few
 
+    def test_the_research_ratio_is_the_live_filters(self):
+        """Yahoo's archived 09:15 bar has no volume and Kite's has the full five minutes: a Yahoo day after Kite days
+        (or the reverse) must get the ratio the live filter gets, not one measured over a different window."""
+        epoch = lambda day, hhmm: int((nc.to_utc(datetime.datetime.strptime(day + " " + hhmm, "%Y-%m-%d %H:%M"))
+                                       - datetime.datetime(1970, 1, 1)).total_seconds())
+        for first_bar_then, first_bar_today in ((9000, 0), (0, 9000), (9000, 9000)):
+            d = tempfile.mkdtemp()
+            self.addCleanup(shutil.rmtree, d)
+            day_bars = lambda day, first, v: [(epoch(day, "09:15"), 1, 1, 1, 1, first), (epoch(day, "09:20"), 1, 1, 1, 1, v),
+                                              (epoch(day, "09:25"), 1, 1, 1, 1, v), (epoch(day, "09:30"), 1, 1, 1, 1, 99999)]
+            for i in range(6):
+                day = (datetime.date(2026, 11, 5) + datetime.timedelta(days=i)).isoformat()
+                market.write_day(d, "RELIANCE", "5m", day, day_bars(day, first_bar_then, 1000), "test", "kite")
+            market.write_day(d, "RELIANCE", "5m", DAY, day_bars(DAY, first_bar_today, 1500), "test", "yahoo")
+            f = research.features(research.Archive(d), DAY, "RELIANCE", "09:35", 1.0, 1.1)
+            doc = chart_doc("RELIANCE", [(datetime.datetime(2026, 11, 13, 9, m), 1, 1, 1, 1) for m in (15, 20, 25, 30)])
+            doc["chart"]["result"][0]["indicators"]["quote"][0]["volume"] = [first_bar_today, 1500, 1500, 99999]
+            live = market.opening_rvol(d, lambda *a, **k: doc, "RELIANCE", DAY)
+            self.assertEqual((f["rvol"], live), (1.5, 1.5))
+
 
 if __name__ == "__main__":
     unittest.main()

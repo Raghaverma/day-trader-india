@@ -287,6 +287,18 @@ def opening_rvol(home, fetch, sym, day, history=20, min_days=5):
     return round(v / statistics.median(past), 2) if v else None
 
 
+def or_width_tag(high, low):
+    """How wide the opening range was, as % of its low (the dataset's or_range_pct): a lead of the 26 Dec 2026 study,
+    measured on every signal and never used to choose one. None without both prices."""
+    try:
+        high, low = float(high), float(low)
+    except (TypeError, ValueError):
+        return None
+    if low <= 0 or high < low:
+        return None
+    return "1.5% or wider" if round(100 * (high / low - 1), 6) >= 1.5 else "under 1.5%"
+
+
 def rvol_band(x):
     if x is None:
         return None

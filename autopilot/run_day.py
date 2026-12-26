@@ -448,8 +448,9 @@ class Day(object):
             c["open_rvol"] = self.open_rvol(sym)
         return c["open_rvol"]
 
-    def tags_for(self, sym, at):
-        """What was true when the signal fired: the regime before the open, the Nifty's move so far, the rank."""
+    def tags_for(self, sym, at, hit=None):
+        """What was true when the signal fired: the regime before the open, the Nifty's move so far, the opening
+        volume, the opening range's width (from the scan's `hit`), the rank."""
         if not self.settings.get("tags") and not self.settings.get("rank_file"):
             return None
         tags = {}
@@ -468,6 +469,9 @@ class Day(object):
             band = market.rvol_band(self.open_rvol(sym))    # research.py's lead, measured live
             if band:
                 tags["open_volume"] = band
+            width = market.or_width_tag((hit or {}).get("or_high"), (hit or {}).get("or_low"))
+            if width:
+                tags["or_width"] = width
         rank = rank_tag(self.settings.get("rank_file"), sym, self.ist.date())
         if rank:
             tags["rank"] = rank
@@ -492,7 +496,7 @@ class Day(object):
              "or_low": h.get("or_low"), "pct_over": h.get("pct_over"), "daily_setups": self.daily_setups(sym),
              "trigger": {"at": h.get("at"), "price": h.get("price")}}
         self.st["candidates"][key] = c
-        tags = self.tags_for(sym, h.get("at"))
+        tags = self.tags_for(sym, h.get("at"), h)
         if tags is not None:
             c["tags"] = tags
         age = minutes(hm(self.ist)) - minutes(h.get("at") or hm(self.ist))
@@ -531,7 +535,7 @@ class Day(object):
             c = {"symbol": sym, "name": h.get("name"), "first_seen": hm(self.ist), "scan_at": h.get("at"),
                  "scan_price": h.get("price"), "or_high": h.get("or_high"), "or_low": h.get("or_low"),
                  "pct_over": h.get("pct_over"), "tries": 0, "daily_setups": self.daily_setups(sym)}
-            tags = self.tags_for(sym, h.get("at"))
+            tags = self.tags_for(sym, h.get("at"), h)
             if tags is not None:
                 c["tags"] = tags
             if self.settings.get("tags") or self.main_filter() or any(a.get("filter") for a in self.accounts()):

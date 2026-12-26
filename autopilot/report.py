@@ -896,7 +896,20 @@ EDGE_GROUPS = (
     ("Short, every breakdown (shadow)", lambda o: o["side"] == "short"),
     ("Short, charges within the cost filter (shadow)", lambda o: o["side"] == "short" and o.get("cost_ok") is True),
 )
-TAGS = ("nifty_trend", "vix_band", "nifty_today", "rank")
+TAGS = ("nifty_trend", "vix_band", "nifty_today", "open_volume", "or_width", "rank")
+# The 26 Dec 2026 study's two leads, also on the signals the main account's volume filter lets through: "does the lead
+# add anything to the filter?" is the question they are measured for.
+LOUD, LOUD_TAGS = "1.5x or more", ("nifty_today", "or_width")
+# Before 30 Nov 2026 (1.19.2) the live opening volume counted 09:15-09:30 of today against 09:20-09:30 of the past, so
+# the open_volume tags recorded until then are wrong and are left out.
+OPEN_VOLUME_FROM = "2026-11-30"
+
+
+def tag_of(o, tag):
+    """A signal's value for `tag`, or None when it has none that can be trusted."""
+    if tag == "open_volume" and str(o.get("day") or "") < OPEN_VOLUME_FROM:
+        return None
+    return (o.get("tags") or {}).get(tag)
 
 
 def edge(signal_rs):
@@ -915,15 +928,22 @@ def edge(signal_rs):
         groups[name] = with_days(sel)
         groups[name]["slippage"] = slippage(sel)
     by_tag = {}
+
+    def split(key, rows, tag):
+        vals = {}
+        for o in rows:
+            v = tag_of(o, tag)
+            if v:
+                vals.setdefault(v, []).append(o)
+        if vals:
+            by_tag[key] = {v: with_days(sel) for v, sel in sorted(vals.items())}
+
     for side in ("long", "short"):
         for tag in TAGS:
-            vals = {}
-            for o in signal_rs:
-                v = (o.get("tags") or {}).get(tag)
-                if o["side"] == side and v:
-                    vals.setdefault(v, []).append(o)
-            if vals:
-                by_tag["%s / %s" % (side, tag)] = {v: with_days(rows) for v, rows in sorted(vals.items())}
+            split("%s / %s" % (side, tag), [o for o in signal_rs if o["side"] == side], tag)
+    loud = [o for o in signal_rs if o["side"] == "long" and tag_of(o, "open_volume") == LOUD]
+    for tag in LOUD_TAGS:
+        split("long, opening volume %s / %s" % (LOUD, tag), loud, tag)
     return {"groups": groups, "by_tag": by_tag}
 
 

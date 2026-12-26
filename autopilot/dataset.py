@@ -111,7 +111,7 @@ SIGNAL_COLS = [
     ("veto_category", LIVE, "the veto's category"),
     ("veto_reason", LIVE, "the veto's words"),
     ("deep_rank", LIVE, "the deep research's 0-1 rank for the stock that morning"),
-    ("deep_stance", LIVE, "the company analyst's stance (bullish/neutral/bearish)"),
+    ("deep_stance", LIVE, "the company analyst's stance (favour/neutral/avoid)"),
     ("deep_conviction", LIVE, "the company analyst's ORB conviction (0-3)"),
     ("deep_confidence", LIVE, "the company analyst's confidence (0-1)"),
     ("deep_gap_bias", LIVE, "the company analyst's expected gap (up/down/flat)"),

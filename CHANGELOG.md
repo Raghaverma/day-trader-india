@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.20.1
+
+Measurement only: what the paper account trades does not change.
+
+- **The research and the dataset measured the opening volume over the wrong window.** `research.py` added up every bar
+  before 09:30, so 09:15-09:30, while the live filter counts 09:20-09:30. Yahoo's archived 09:15 bar has no volume and
+  Kite's has the full five minutes, so the ratio changed with the source: on 22-24 Dec 2026 (Yahoo days after a Kite
+  history) `open_rvol` came out at about half the live filter's number. Both now use `market.or_volume`. 261 of 3,146
+  signals in the dataset move to the other side of the 1.5x line. The live filter was right (since 1.19.2). 1 test.
+- **The scorecard shows the volume filter's own split.** `open_volume` was recorded on every signal but missing from
+  the scorecard's list of tags, so its table never had it. Tags recorded before 30 Nov 2026 (1.19.2) are left out: the
+  live ratio was wrong until then.
+- **Two leads measured in shadow** (the 26 Dec 2026 study; neither is a rule): the Nifty above its open at the signal
+  (`nifty_today`, already recorded) and an opening range of 1.5% or more (`or_width`, new). The scorecard splits every
+  long signal by them, and also only the signals with opening volume of 1.5x or more. 2 tests.
+- **The dataset README** gives the company analyst's stances as they are recorded: favour, neutral, avoid.
+
 ## 1.20.0
 
 Live on the paper accounts from 14 Dec 2026, with 1.19.6 merged in: the report's Nifty chart (`report._chart`) asks
